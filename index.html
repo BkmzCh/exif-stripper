@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EXIF Stripper — Очистка метаданных и обработка фото</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --panel: #152033;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --ok: #4ade80;
+      --warn: #fbbf24;
+      --err: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 680px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 26px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.45rem; }
+    p.sub { margin: 0 0 20px; color: var(--muted); font-size: 0.9rem; line-height: 1.4; }
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 24px 18px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .15s, background .15s;
+      margin-bottom: 18px;
+      background: rgba(15, 23, 42, 0.35);
+    }
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+    .dropzone input { display: none; }
+    .file-info { margin-top: 8px; color: var(--accent); font-size: 0.9rem; word-break: break-all; }
+    .section {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+    .section-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin: 0 0 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .grid-size {
+      display: grid;
+      grid-template-columns: 1fr 110px;
+      gap: 10px;
+    }
+    @media (max-width: 540px) {
+      .grid-2, .grid-size { grid-template-columns: 1fr; }
+      .card { padding: 18px; }
+    }
+    label { display: block; font-size: 0.83rem; color: var(--muted); margin-bottom: 5px; }
+    select, input[type="number"] {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.93rem;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .quality-row {
+      display: grid;
+      grid-template-columns: 1fr 78px;
+      gap: 10px;
+      align-items: center;
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .chip {
+      width: auto;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all .15s;
+    }
+    .chip:hover { border-color: var(--accent); color: var(--text); }
+    .chip.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 0.84rem;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    .check-row input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .hint {
+      margin-top: 8px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+    .hint.accent { color: var(--accent); }
+    .hint.warn { color: var(--warn); }
+    details {
+      margin-top: 12px;
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+    }
+    summary {
+      cursor: pointer;
+      font-size: 0.85rem;
+      color: var(--accent);
+      font-weight: 600;
+      user-select: none;
+    }
+    .advanced-body {
+      margin-top: 12px;
+      display: grid;
+      gap: 12px;
+    }
+    .primary-btn {
+      width: 100%;
+      padding: 13px;
+      border: none;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #082f49;
+      font-weight: 700;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: background .15s;
+      margin-top: 4px;
+    }
+    .primary-btn:hover:not(:disabled) { background: var(--accent-hover); }
+    .primary-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .status {
+      margin-top: 14px;
+      font-size: 0.88rem;
+      min-height: 20px;
+      line-height: 1.45;
+    }
+    .status.ok { color: var(--ok); }
+    .status.warn { color: var(--warn); }
+    .status.err { color: var(--err); }
+    .meta-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+      justify-content: center;
+    }
+    .badge {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 0.8rem;
+      color: var(--text);
+    }
+    .preview {
+      margin-top: 14px;
+      text-align: center;
+      display: none;
+    }
+    .preview img {
+      max-width: 100%;
+      max-height: 300px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-top: 10px;
+    }
+    .dl-link {
+      display: inline-block;
+      margin-top: 12px;
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .dl-link:hover { text-decoration: underline; }
+
+    .brand-header {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      margin-bottom: 20px;
+    }
+    .brand-header-text {
+      min-width: 0;
+      flex: 1;
+    }
+    .brand-header-text h1 {
+      margin: 0 0 6px;
+    }
+    .brand-header-text .sub {
+      margin: 0;
+    }
+    .bkmzch-logo-frame {
+      position: relative;
+      width: 96px;
+      height: 96px;
+      border-radius: 1.15rem;
+      overflow: hidden;
+      background-color: #0a1226;
+      box-shadow:
+        0 0 0 1px rgba(34, 211, 238, 0.25),
+        0 0 38px -8px rgba(34, 211, 238, 0.30);
+      flex-shrink: 0;
+    }
+    .bkmzch-logo-video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      transform: scale(1.02);
+      user-select: none;
+      pointer-events: none;
+      display: block;
+    }
+    .bkmzch-logo-fallback {
+      width: 100%;
+      height: 100%;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      color: #67e8f9;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      font-size: 0.72rem;
+    }
+    .bkmzch-logo-frame.is-fallback .bkmzch-logo-video { display: none; }
+    .bkmzch-logo-frame.is-fallback .bkmzch-logo-fallback { display: flex; }
+    @media (max-width: 520px) {
+      .brand-header {
+        flex-direction: column;
+        text-align: center;
+        gap: 14px;
+      }
+      .bkmzch-logo-frame {
+        width: 112px;
+        height: 112px;
+        border-radius: 1.25rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand-header">
+      <div class="bkmzch-logo-frame" aria-label="Логотип автора bkmzch">
+        <video
+          class="bkmzch-logo-video"
+          src="brand-logo.mp4"
+          autoplay
+          loop
+          muted
+          playsinline
+          disablepictureinpicture
+          onerror="this.parentElement.classList.add('is-fallback')"
+        ></video>
+        <div class="bkmzch-logo-fallback">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+          <span style="color:#ffffff;">bkmzch</span>
+        </div>
+      </div>
+      <div class="brand-header-text">
+        <h1>Очистка метаданных и обработка фото</h1>
+        <p class="sub">Удаляет EXIF, GPS, XMP, IPTC с сохранением ориентации. Поддерживает изменение разрешения с сохранением пропорций, подгон под размер файла и настройку качества (JPEG, PNG, WEBP, HEIC).</p>
+      </div>
+    </div>
+
+    <div class="dropzone" id="dropzone">
+      <div>Перетащите фото сюда или <strong>нажмите для выбора</strong></div>
+      <div class="file-info" id="fileInfo">Файл не выбран</div>
+      <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" />
+    </div>
+
+    <!-- Размеры изображения -->
+    <div class="section">
+      <div class="section-title">
+        <span>Размер изображения (пропорционально)</span>
+        <span id="dimEstimate" class="hint accent" style="margin:0; font-weight:600; text-transform:none;"></span>
+      </div>
+      <div class="grid-2">
+        <div>
+          <label for="widthInput">Ширина (px)</label>
+          <input type="number" id="widthInput" min="1" max="16384" placeholder="Авто" />
+        </div>
+        <div>
+          <label for="heightInput">Высота (px)</label>
+          <input type="number" id="heightInput" min="1" max="16384" placeholder="Авто" />
+        </div>
+      </div>
+      <div class="chips" id="dimPresets">
+        <button type="button" class="chip active" data-w="" data-h="">Оригинал</button>
+        <button type="button" class="chip" data-w="1920" data-h="">Ширина 1920</button>
+        <button type="button" class="chip" data-w="1280" data-h="">Ширина 1280</button>
+        <button type="button" class="chip" data-w="1080" data-h="">Ширина 1080</button>
+        <button type="button" class="chip" data-w="800" data-h="">Ширина 800</button>
+        <button type="button" class="chip" data-w="" data-h="1080">Высота 1080</button>
+      </div>
+      <label class="check-row">
+        <input type="checkbox" id="allowUpscale" />
+        Разрешить увеличение, если исходное фото меньше заданного размера
+      </label>
+      <div class="hint">Задайте ширину <em>или</em> высоту — вторая сторона пересчитается автоматически. Если заданы обе стороны, фото впишется в рамку без искажения пропорций.</div>
+    </div>
+
+    <!-- Целевой размер файла -->
+    <div class="section">
+      <div class="section-title">
+        <span>Подгон под размер файла</span>
+      </div>
+      <div class="grid-size">
+        <div>
+          <label for="maxSizeInput">Максимальный вес файла (пусто — без лимита)</label>
+          <input type="number" id="maxSizeInput" min="1" step="any" placeholder="Например, 500" />
+        </div>
+        <div>
+          <label for="maxSizeUnit">Единицы</label>
+          <select id="maxSizeUnit">
+            <option value="kb" selected>КБ</option>
+            <option value="mb">МБ</option>
+          </select>
+        </div>
+      </div>
+      <div class="chips" id="sizePresets">
+        <button type="button" class="chip active" data-val="" data-unit="kb">Без лимита</button>
+        <button type="button" class="chip" data-val="100" data-unit="kb">≤ 100 КБ</button>
+        <button type="button" class="chip" data-val="300" data-unit="kb">≤ 300 КБ</button>
+        <button type="button" class="chip" data-val="500" data-unit="kb">≤ 500 КБ</button>
+        <button type="button" class="chip" data-val="1" data-unit="mb">≤ 1 МБ</button>
+        <button type="button" class="chip" data-val="2" data-unit="mb">≤ 2 МБ</button>
+      </div>
+      <label class="check-row">
+        <input type="checkbox" id="allowDownscaleForSize" checked />
+        Уменьшать разрешение, если снижения качества недостаточно
+      </label>
+      <div id="pngSizeWarn" class="hint warn" style="display:none;">
+        Для PNG сжатие без потерь ограничено — при жёстком лимите веса будет уменьшаться разрешение. Для сильного сжатия выберите JPEG или WEBP.
+      </div>
+    </div>
+
+    <!-- Формат и качество -->
+    <div class="section">
+      <div class="section-title">
+        <span>Формат и параметры качества</span>
+      </div>
+      <div class="grid-2">
+        <div>
+          <label for="format">Выходной формат</label>
+          <select id="format">
+            <option value="original">Как в оригинале</option>
+            <option value="jpeg">JPEG</option>
+            <option value="png">PNG</option>
+            <option value="webp">WEBP</option>
+            <option value="heic">HEIC</option>
+          </select>
+        </div>
+        <div>
+          <label for="quality">Качество (1–100) <span id="qualityModeHint"></span></label>
+          <div class="quality-row">
+            <input type="range" id="qualityRange" min="1" max="100" value="95" />
+            <input type="number" id="quality" min="1" max="100" value="95" />
+          </div>
+        </div>
+      </div>
+      <div class="chips" id="qualityPresets">
+        <button type="button" class="chip active" data-q="95">Макс (95)</button>
+        <button type="button" class="chip" data-q="85">Высокое (85)</button>
+        <button type="button" class="chip" data-q="75">Web (75)</button>
+        <button type="button" class="chip" data-q="60">Эконом (60)</button>
+      </div>
+
+      <details>
+        <summary>Расширенные параметры качества</summary>
+        <div class="advanced-body">
+          <div class="grid-2">
+            <div>
+              <label for="minQuality">Мин. качество при подгоне веса (1–100)</label>
+              <input type="number" id="minQuality" min="1" max="100" value="25" />
+            </div>
+            <div>
+              <label for="chromaSubsampling">Субдискретизация цвета (JPEG)</label>
+              <select id="chromaSubsampling">
+                <option value="auto" selected>Авто (4:4:4 при Q≥90, иначе 4:2:0)</option>
+                <option value="4:4:4">4:4:4 — макс. чёткость цвета</option>
+                <option value="4:2:2">4:2:2 — сбалансированная</option>
+                <option value="4:2:0">4:2:0 — компактная для фото</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label for="resample">Алгоритм масштабирования</label>
+              <select id="resample">
+                <option value="lanczos" selected>Lanczos (лучший для фото)</option>
+                <option value="bicubic">Bicubic (мягкий)</option>
+                <option value="bilinear">Bilinear (быстрый)</option>
+                <option value="nearest">Nearest (пиксельная графика)</option>
+              </select>
+            </div>
+            <div>
+              <label for="pngCompressLevel">Уровень сжатия PNG (0–9)</label>
+              <input type="number" id="pngCompressLevel" min="0" max="9" value="6" />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label for="webpMethod">Усилие сжатия WEBP (0–6)</label>
+              <input type="number" id="webpMethod" min="0" max="6" value="4" />
+            </div>
+            <div style="display:flex; flex-direction:column; justify-content:center; gap:6px; padding-top:16px;">
+              <label class="check-row" style="margin:0;">
+                <input type="checkbox" id="progressive" />
+                Progressive JPEG
+              </label>
+              <label class="check-row" style="margin:0;">
+                <input type="checkbox" id="webpLossless" />
+                WEBP без потерь (lossless)
+              </label>
+            </div>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <label class="check-row" style="margin-bottom: 12px;">
+      <input type="checkbox" id="autoDownload" checked />
+      Автоматически скачивать файл после обработки
+    </label>
+
+    <button id="submitBtn" class="primary-btn" disabled>Обработать и очистить метаданные</button>
+    <div class="status" id="status"></div>
+
+    <div class="preview" id="previewBox">
+      <div class="meta-badges" id="metaBadges"></div>
+      <img id="previewImg" alt="Обработанное изображение" />
+      <div><a id="downloadLink" class="dl-link" href="#" download>Скачать обработанный файл</a></div>
+    </div>
+  </div>
+
+  <script>
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const fileInfo = document.getElementById('fileInfo');
+    const submitBtn = document.getElementById('submitBtn');
+    const statusEl = document.getElementById('status');
+    const previewBox = document.getElementById('previewBox');
+    const previewImg = document.getElementById('previewImg');
+    const metaBadges = document.getElementById('metaBadges');
+    const downloadLink = document.getElementById('downloadLink');
+
+    const widthInput = document.getElementById('widthInput');
+    const heightInput = document.getElementById('heightInput');
+    const allowUpscale = document.getElementById('allowUpscale');
+    const dimEstimate = document.getElementById('dimEstimate');
+
+    const maxSizeInput = document.getElementById('maxSizeInput');
+    const maxSizeUnit = document.getElementById('maxSizeUnit');
+    const allowDownscaleForSize = document.getElementById('allowDownscaleForSize');
+    const pngSizeWarn = document.getElementById('pngSizeWarn');
+
+    const formatSelect = document.getElementById('format');
+    const qualityRange = document.getElementById('qualityRange');
+    const qualityInput = document.getElementById('quality');
+    const qualityModeHint = document.getElementById('qualityModeHint');
+    const minQualityInput = document.getElementById('minQuality');
+    const chromaSubsampling = document.getElementById('chromaSubsampling');
+    const resampleSelect = document.getElementById('resample');
+    const pngCompressLevel = document.getElementById('pngCompressLevel');
+    const webpMethod = document.getElementById('webpMethod');
+    const progressiveCheck = document.getElementById('progressive');
+    const webpLosslessCheck = document.getElementById('webpLossless');
+    const autoDownloadCheck = document.getElementById('autoDownload');
+
+    let selectedFile = null;
+    let origDims = null;
+    let lastBlobUrl = null;
+
+    function formatBytes(bytes) {
+      if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} МБ`;
+      return `${(bytes / 1024).toFixed(1)} КБ`;
+    }
+
+    function updateDimEstimate() {
+      const w = parseInt(widthInput.value, 10) || null;
+      const h = parseInt(heightInput.value, 10) || null;
+      if (!origDims) {
+        dimEstimate.textContent = '';
+        return;
+      }
+      const { w: ow, h: oh } = origDims;
+      if (!w && !h) {
+        dimEstimate.textContent = `Оригинал: ${ow} × ${oh} px`;
+        return;
+      }
+      let scale = 1;
+      if (w && h) scale = Math.min(w / ow, h / oh);
+      else if (w) scale = w / ow;
+      else scale = h / oh;
+
+      if (!allowUpscale.checked && scale >= 1) {
+        dimEstimate.textContent = `Без увеличения: ${ow} × ${oh} px`;
+        return;
+      }
+      const nw = w && !h ? w : Math.max(1, Math.round(ow * scale));
+      const nh = h && !w ? h : Math.max(1, Math.round(oh * scale));
+      dimEstimate.textContent = `${ow}×${oh} → ~${nw}×${nh} px`;
+    }
+
+    function updateHints() {
+      const hasSizeLimit = Boolean(parseFloat(maxSizeInput.value) > 0);
+      qualityModeHint.textContent = hasSizeLimit ? '(макс.)' : '';
+      const fmt = formatSelect.value;
+      const isPngOrig = selectedFile && /\.png$/i.test(selectedFile.name);
+      const willBePng = fmt === 'png' || (fmt === 'original' && isPngOrig);
+      pngSizeWarn.style.display = (hasSizeLimit && willBePng) ? 'block' : 'none';
+    }
+
+    function syncActiveChip(containerId, matcher) {
+      document.querySelectorAll(`#${containerId} .chip`).forEach((btn) => {
+        btn.classList.toggle('active', matcher(btn));
+      });
+    }
+
+    function setFile(file) {
+      selectedFile = file;
+      origDims = null;
+      if (file) {
+        fileInfo.textContent = `${file.name} · ${formatBytes(file.size)}`;
+        submitBtn.disabled = false;
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          origDims = { w: img.naturalWidth, h: img.naturalHeight };
+          fileInfo.textContent = `${file.name} · ${origDims.w} × ${origDims.h} px · ${formatBytes(file.size)}`;
+          updateDimEstimate();
+          URL.revokeObjectURL(url);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          updateDimEstimate();
+        };
+        img.src = url;
+      } else {
+        fileInfo.textContent = 'Файл не выбран';
+        submitBtn.disabled = true;
+      }
+      updateDimEstimate();
+      updateHints();
+      statusEl.textContent = '';
+      statusEl.className = 'status';
+      previewBox.style.display = 'none';
+    }
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => setFile(e.target.files[0]));
+    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      if (e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]);
+    });
+
+    // Dimension presets & inputs
+    document.querySelectorAll('#dimPresets .chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        widthInput.value = btn.dataset.w;
+        heightInput.value = btn.dataset.h;
+        syncActiveChip('dimPresets', (b) => b === btn);
+        updateDimEstimate();
+      });
+    });
+    [widthInput, heightInput].forEach((el) => {
+      el.addEventListener('input', () => {
+        syncActiveChip('dimPresets', (b) => b.dataset.w === widthInput.value && b.dataset.h === heightInput.value);
+        updateDimEstimate();
+      });
+    });
+    allowUpscale.addEventListener('change', updateDimEstimate);
+
+    // File size presets & inputs
+    document.querySelectorAll('#sizePresets .chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        maxSizeInput.value = btn.dataset.val;
+        maxSizeUnit.value = btn.dataset.unit;
+        syncActiveChip('sizePresets', (b) => b === btn);
+        updateHints();
+      });
+    });
+    [maxSizeInput, maxSizeUnit].forEach((el) => {
+      el.addEventListener('input', () => {
+        syncActiveChip('sizePresets', (b) => b.dataset.val === maxSizeInput.value && b.dataset.unit === maxSizeUnit.value);
+        updateHints();
+      });
+      el.addEventListener('change', updateHints);
+    });
+
+    // Quality sync & presets
+    function setQuality(val) {
+      const clamped = Math.max(1, Math.min(100, parseInt(val, 10) || 95));
+      qualityInput.value = clamped;
+      qualityRange.value = clamped;
+      syncActiveChip('qualityPresets', (b) => Number(b.dataset.q) === clamped);
+    }
+    qualityRange.addEventListener('input', () => setQuality(qualityRange.value));
+    qualityInput.addEventListener('input', () => {
+      const v = parseInt(qualityInput.value, 10);
+      if (v >= 1 && v <= 100) {
+        qualityRange.value = v;
+        syncActiveChip('qualityPresets', (b) => Number(b.dataset.q) === v);
+      }
+    });
+    document.querySelectorAll('#qualityPresets .chip').forEach((btn) => {
+      btn.addEventListener('click', () => setQuality(btn.dataset.q));
+    });
+    formatSelect.addEventListener('change', updateHints);
+
+    submitBtn.addEventListener('click', async () => {
+      if (!selectedFile) return;
+      submitBtn.disabled = true;
+      statusEl.textContent = 'Обработка изображения...';
+      statusEl.className = 'status';
+
+      const params = new URLSearchParams();
+      params.set('format', formatSelect.value);
+      params.set('quality', qualityInput.value || '95');
+      params.set('resample', resampleSelect.value);
+      params.set('chroma_subsampling', chromaSubsampling.value);
+      params.set('png_compress_level', pngCompressLevel.value || '6');
+      params.set('webp_method', webpMethod.value || '4');
+      if (progressiveCheck.checked) params.set('progressive', 'true');
+      if (webpLosslessCheck.checked) params.set('webp_lossless', 'true');
+
+      const wVal = parseInt(widthInput.value, 10);
+      const hVal = parseInt(heightInput.value, 10);
+      if (wVal > 0) params.set('width', String(wVal));
+      if (hVal > 0) params.set('height', String(hVal));
+      if (allowUpscale.checked) params.set('allow_upscale', 'true');
+
+      const rawMaxSize = parseFloat(maxSizeInput.value);
+      if (rawMaxSize > 0) {
+        const kb = maxSizeUnit.value === 'mb' ? Math.round(rawMaxSize * 1024) : Math.round(rawMaxSize);
+        params.set('max_size_kb', String(Math.max(5, Math.min(51200, kb))));
+        params.set('min_quality', minQualityInput.value || '25');
+        params.set('allow_downscale_for_size', allowDownscaleForSize.checked ? 'true' : 'false');
+      }
+
+      const fd = new FormData();
+      fd.append('file', selectedFile);
+
+      try {
+        const resp = await fetch(`/clean?${params.toString()}`, {
+          method: 'POST',
+          body: fd
+        });
+        if (!resp.ok) {
+          let errText = `Ошибка HTTP ${resp.status}`;
+          try {
+            const j = await resp.json();
+            if (j.detail) errText = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail);
+          } catch {}
+          throw new Error(errText);
+        }
+
+        const blob = await resp.blob();
+        const origSize = Number(resp.headers.get('X-Original-Size') || selectedFile.size);
+        const cleanSize = Number(resp.headers.get('X-Clean-Size') || blob.size);
+        const origDim = resp.headers.get('X-Original-Dimensions') || '';
+        const outDim = resp.headers.get('X-Output-Dimensions') || '';
+        const outFmt = resp.headers.get('X-Output-Format') || '';
+        const appliedQ = resp.headers.get('X-Applied-Quality') || '';
+        const targetMet = resp.headers.get('X-Target-Size-Met');
+        const targetBytes = Number(resp.headers.get('X-Target-Size-Bytes') || 0);
+
+        const cd = resp.headers.get('Content-Disposition') || '';
+        const match = cd.match(/filename="([^"]+)"/);
+        const filename = match ? match[1] : `clean_${selectedFile.name}`;
+
+        if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
+        lastBlobUrl = URL.createObjectURL(blob);
+
+        downloadLink.href = lastBlobUrl;
+        downloadLink.download = filename;
+        downloadLink.textContent = `Скачать ${filename} (${formatBytes(cleanSize)})`;
+
+        const diffPct = origSize > 0 ? ((cleanSize - origSize) / origSize * 100).toFixed(1) : '0.0';
+        const diffSign = Number(diffPct) > 0 ? '+' : '';
+        const badges = [
+          `Вес: ${formatBytes(origSize)} → ${formatBytes(cleanSize)} (${diffSign}${diffPct}%)`,
+        ];
+        if (origDim && outDim) badges.push(`Размер: ${origDim} → ${outDim} px`);
+        if (outFmt) badges.push(`Формат: ${outFmt}`);
+        if (appliedQ) badges.push(`Качество: ${appliedQ === 'lossless' ? 'без потерь' : appliedQ}`);
+        badges.push('Метаданные: удалены');
+
+        metaBadges.innerHTML = badges.map((b) => `<span class="badge">${b}</span>`).join('');
+        previewImg.src = lastBlobUrl;
+        previewBox.style.display = 'block';
+
+        if (autoDownloadCheck.checked) {
+          const a = document.createElement('a');
+          a.href = lastBlobUrl;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        }
+
+        if (targetMet === 'false' && targetBytes > 0) {
+          statusEl.textContent = `Готово, но целевой лимит ${formatBytes(targetBytes)} не достигнут при текущих ограничениях (получилось ${formatBytes(cleanSize)}). Попробуйте снизить мин. качество, разрешить уменьшение разрешения или выбрать JPEG/WEBP.`;
+          statusEl.className = 'status warn';
+        } else {
+          statusEl.textContent = `Готово! Итоговый размер: ${formatBytes(cleanSize)}. Все метаданные удалены.`;
+          statusEl.className = 'status ok';
+        }
+      } catch (err) {
+        statusEl.textContent = err.message || 'Ошибка при обработке файла';
+        statusEl.className = 'status err';
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

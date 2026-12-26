@@ -1,0 +1,15 @@
+services:
+  exif-stripper:
+    build: .
+    container_name: exif-stripper
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - MAX_FILE_SIZE_MB=${MAX_FILE_SIZE_MB:-50}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
